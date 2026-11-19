@@ -13,6 +13,7 @@ from app.auth import authenticate_admin
 from app.config import Settings
 from app.db import get_session, make_engine, make_session_factory
 from app.models import User
+from app.services.movies import list_top_ten
 from app.tmdb.client import TMDBClient
 
 APP_DIR = Path(__file__).resolve().parent
@@ -127,6 +128,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/")
+    async def home(
+        request: Request, session: AsyncSession = Depends(get_session)
+    ) -> HTMLResponse:
+        movies = await list_top_ten(session)
+
+        return request.app.state.templates.TemplateResponse(
+            request,
+            "movies.html",
+            {"movies": movies},
+        )
 
     @app.get("/admin")
     async def admin_dashboard(
