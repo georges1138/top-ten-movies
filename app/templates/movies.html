@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Top Ten Movies</title>
+</head>
+
+<body>
+    <h1>Top Ten Movies</h1>
+
+    <ol>
+        {% for movie in movies %}
+        <li>
+            {% if movie.poster_path %}
+                <img
+                    src="https://image.tmdb.org/t/p/w500/{{ movie.poster_path.lstrip('/') }}"
+                    alt="Poster for {{ movie.title }}"
+                    width="150"
+                >
+            {% else %}
+                <span class="poster-placeholder">No poster available</span>
+            {% endif %}
+            {{ movie.title }}
+            — Year: {{ movie.year if movie.year is not none else "—" }}
+            — Rating: {{ movie.rating if movie.rating is not none else "—" }}
+        </li>
+        {% else %}
+            <li>No movies have been added yet.</li>
+        {% endfor %}
+    </ol>
+</body>
+
+</html>
