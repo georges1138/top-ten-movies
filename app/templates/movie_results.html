@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Movie Search Results</title>
+</head>
+<body>
+    <h1>Movie Search Results</h1>
+
+    <p>Search query: {{ query }}</p>
+
+    <ul>
+        {% for movie in results %}
+            <li>
+                {{ movie.title }}
+                (TMDB ID: {{ movie.id }})
+
+                <form action="/movies" method="post">
+                    <input
+                        type="hidden"
+                        name="tmdb_id"
+                        value="{{ movie.id }}"
+                    >
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token }}"
+                    >
+                    <button type="submit">Select Movie</button>
+                </form>
+            </li>
+        {% else %}
+            <li>No movies found.</li>
+        {% endfor %}
+    </ul>
+
+    <p>
+        <a href="/movies/new">Search again</a>
+    </p>
+</body>
+</html>

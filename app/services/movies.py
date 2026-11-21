@@ -16,11 +16,17 @@ async def add_movie(
     tmdb_id: int,
     title: str,
     original_title: str,
+    year: int | None = None,
+    overview: str | None = None,
+    poster_path: str | None = None,
 ) -> Movie:
     movie = Movie(
         tmdb_id=tmdb_id,
         title=title,
         original_title=original_title,
+        year=year,
+        overview=overview,
+        poster_path=poster_path,
     )
     session.add(movie)
     await session.flush()
