@@ -6,17 +6,36 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.auth import authenticate_admin
 from app.config import Settings
 from app.db import get_session, make_engine, make_session_factory
-from app.models import User
-from app.services.movies import list_top_ten
+from app.models import Movie, User
+from app.services.movies import add_movie, list_top_ten
 from app.tmdb.client import TMDBClient
+from app.tmdb.dependencies import get_tmdb_client
 
 APP_DIR = Path(__file__).resolve().parent
+
+
+def is_duplicate_tmdb_id_error(exc: IntegrityError) -> bool:
+    """Identify a PostgreSQL duplicate TMDB movie constraint violation."""
+    original = exc.orig
+    sqlstate = getattr(original, "sqlstate", None)
+    if sqlstate is None:
+        sqlstate = getattr(original, "pgcode", None)
+
+    diagnostic = getattr(original, "diag", None)
+    constraint_name = getattr(diagnostic, "constraint_name", None)
+
+    return (
+        sqlstate == "23505"
+        and constraint_name == "movies_tmdb_id_key"
+    )
 
 
 def get_csrf_token(request: Request) -> str:
@@ -140,6 +159,79 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "movies.html",
             {"movies": movies},
         )
+
+    @app.get("/movies/new")
+    async def new_movie_page(
+        request: Request,
+        admin: User = Depends(require_admin),
+    ) -> HTMLResponse:
+        return request.app.state.templates.TemplateResponse(
+            request,
+            "movie_search.html",
+        )
+
+    @app.get("/movies/search")
+    async def search_movies_page(
+        request: Request,
+        q: str,
+        admin: User = Depends(require_admin),
+        tmdb: TMDBClient = Depends(get_tmdb_client),
+    ) -> HTMLResponse:
+        results = await tmdb.search_movies(q)
+
+        return request.app.state.templates.TemplateResponse(
+            request,
+            "movie_results.html",
+            {
+                "query": q,
+                "results": results,
+                "csrf_token": get_csrf_token(request),
+            },
+
+        )
+
+    @app.post("/movies", dependencies=[Depends(require_csrf)])
+    async def create_movie(
+        tmdb_id: int = Form(...),
+        admin: User = Depends(require_admin),
+        session: AsyncSession = Depends(get_session),
+        tmdb: TMDBClient = Depends(get_tmdb_client),
+    ) -> RedirectResponse:
+        details = await tmdb.get_movie(tmdb_id)
+        existing_movie = await session.scalar(
+            select(Movie).where(Movie.tmdb_id == details.id)
+        )
+        if existing_movie is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Movie already exists",
+            )
+
+        try:
+            movie = await add_movie(
+                session,
+                tmdb_id=details.id,
+                title=details.title,
+                original_title=details.original_title,
+            )
+            await session.commit()
+
+        except IntegrityError as exc:
+            await session.rollback()
+
+            if is_duplicate_tmdb_id_error(exc):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Movie already exists",
+                ) from exc
+
+            raise
+
+        return RedirectResponse(
+            url=f"/movies/{movie.id}/edit",
+            status_code=303,
+        )
+
 
     @app.get("/admin")
     async def admin_dashboard(
