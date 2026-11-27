@@ -7,7 +7,11 @@ from httpx import ASGITransport, AsyncClient
 from app.config import Settings
 from app.db import get_session
 from app.main import create_app
-from app.models import Movie
+from app.models import Movie, User
+from tests.test_admin_login import (
+    extract_csrf_token,
+    make_admin_session_cookie,
+)
 
 
 @pytest.mark.asyncio
@@ -87,6 +91,8 @@ async def test_homepage_displays_movie_details(db_session):
         assert "Rating: 9.5" in response.text
         assert "https://image.tmdb.org/t/p/w500/matrix-poster.jpg" in response.text
         assert "No poster available" not in response.text
+        assert f"/movies/{movie.id}/edit" not in response.text
+        assert f"/movies/{movie.id}/delete" not in response.text
     finally:
         app.dependency_overrides.clear()
 
@@ -245,5 +251,77 @@ async def test_homepage_displays_at_most_ten_movies(db_session):
         first_position = response.text.index("Ranked Movie 11")
         last_position = response.text.index("Ranked Movie 02")
         assert first_position < last_position
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_homepage_shows_edit_delete_to_admin(db_session):
+    """An authenticated administrator can see movie management controls."""
+    user = User(
+        username="homepage_admin",
+        password_hash="unused-test-hash",
+    )
+    db_session.add(user)
+
+    movie = Movie(
+        tmdb_id=999100,
+        title="Admin Homepage Test Movie",
+        original_title="Admin Homepage Test Movie",
+        rating=Decimal("8.5"),
+    )
+    db_session.add(movie)
+    await db_session.flush()
+
+    assert user.id is not None
+    assert movie.id is not None
+
+    signed_cookie = make_admin_session_cookie(user.id)
+
+    settings = Settings(
+        secret_key="a" * 32,
+        tmdb_read_token="fake-test-token",
+        database_url="postgresql+psycopg://test:test@localhost:5432/movies_test",
+        _env_file=None,
+    )
+    app: FastAPI = create_app(settings)
+
+    async def override_get_session():
+        yield db_session
+
+    app.dependency_overrides[get_session] = override_get_session
+
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(
+            transport=transport,
+            base_url="https://testserver",
+            follow_redirects=False,
+        ) as client:
+            client.cookies.set(
+                "top_ten_movies_session",
+                signed_cookie,
+            )
+
+            response = await client.get("/")
+
+            assert response.status_code == 200
+            assert "Admin Homepage Test Movie" in response.text
+            assert f"/movies/{movie.id}/edit" in response.text
+            assert f"/movies/{movie.id}/delete" in response.text
+            assert 'method="post"' in response.text
+            assert 'name="csrf_token"' in response.text
+            csrf_token = extract_csrf_token(response.text)
+            assert csrf_token
+
+            delete_response = await client.post(
+                "/movies/999999999/delete",
+                data={"csrf_token": csrf_token},
+                follow_redirects=False,
+            )
+
+            assert delete_response.status_code == 404
+            assert delete_response.json()["detail"] == "Movie not found"
+
     finally:
         app.dependency_overrides.clear()
