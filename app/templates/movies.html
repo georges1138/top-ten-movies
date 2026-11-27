@@ -29,6 +29,19 @@
             <p>
                 Review: {{ movie.review if movie.review else "—" }}
             </p>
+            {% if is_admin %}
+                <a href="/movies/{{ movie.id }}/edit">Edit</a>
+
+                <form action="/movies/{{ movie.id }}/delete" method="post">
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token }}"
+                    >
+                    <button type="submit">Delete</button>
+                </form>
+            {% endif %}
+
         </li>
         {% else %}
             <li>No movies have been added yet.</li>
