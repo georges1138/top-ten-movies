@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Search Movies</title>
+</head>
+<body>
+    <h1>Search Movies</h1>
+
+    <form action="/movies/search" method="get">
+        <label for="query">Movie title:</label>
+        <input
+            type="search"
+            id="query"
+            name="q"
+            required
+        >
+        <button type="submit">Search</button>
+    </form>
+</body>
+</html>
