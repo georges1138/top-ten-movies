@@ -353,7 +353,7 @@ def test_admin_login_redirects_on_success():
             )
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/admin"
+    assert response.headers["location"] == "/"
     assert "top_ten_movies_session" in response.cookies
 
     session_cookie = response.cookies["top_ten_movies_session"]
@@ -600,7 +600,7 @@ async def test_admin_dashboard_accepts_authenticated_user(
             )
 
     assert login_response.status_code == 303
-    assert login_response.headers["location"] == "/admin"
+    assert login_response.headers["location"] == "/"
     assert dashboard_response.status_code == 200
     assert dashboard_response.json() == {"message": "Welcome to the admin dashboard"}
 

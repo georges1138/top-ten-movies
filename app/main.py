@@ -433,7 +433,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request.session["user_id"] = user.id
 
         return RedirectResponse(
-            url="/admin",
+            url="/",
             status_code=303,
         )
 

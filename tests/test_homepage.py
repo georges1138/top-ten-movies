@@ -44,6 +44,10 @@ async def test_homepage_empty_list(
         assert "text/html" in response.headers["content-type"]
         assert "<h1>Top Ten Movies</h1>" in response.text
         assert "No movies have been added yet." in response.text
+        assert 'href="/login"' in response.text
+        assert "Log in" in response.text
+        assert 'href="/movies/new"' not in response.text
+        assert 'action="/logout"' not in response.text
 
     finally:
         app.dependency_overrides.clear()
@@ -305,6 +309,7 @@ async def test_homepage_shows_edit_delete_to_admin(db_session):
             client.cookies.set(
                 "top_ten_movies_session",
                 signed_cookie,
+                domain="testserver.local",
             )
 
             response = await client.get("/")
@@ -317,12 +322,28 @@ async def test_homepage_shows_edit_delete_to_admin(db_session):
             assert 'name="csrf_token"' in response.text
             csrf_token = extract_csrf_token(response.text)
             assert csrf_token
+            assert 'href="/movies/new"' in response.text
+            assert "Add movie" in response.text
+            assert 'action="/logout"' in response.text
+            assert "Log out" in response.text
+            assert 'href="/login"' not in response.text
 
             delete_response = await client.post(
                 "/movies/999999999/delete",
                 data={"csrf_token": csrf_token},
                 follow_redirects=False,
             )
+            logout_response = await client.post(
+                "/logout",
+                data={"csrf_token": csrf_token},
+                follow_redirects=False,
+            )
+
+            assert logout_response.status_code == 303
+            assert logout_response.headers["location"] == "/login"
+            after_logout = await client.get("/")
+            assert 'href="/login"' in after_logout.text
+            assert 'href="/movies/new"' not in after_logout.text
 
             assert delete_response.status_code == 404
             assert delete_response.json()["detail"] == "Movie not found"

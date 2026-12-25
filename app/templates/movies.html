@@ -7,7 +7,15 @@
 
 <body>
     <h1>Top Ten Movies</h1>
-
+    {% if is_admin %}
+        <a href="/movies/new">Add movie</a>
+        <form action="/logout" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit">Log out</button>
+        </form>
+    {% else %}
+        <a href="/login">Log in</a>
+    {% endif %}
     <ol>
         {% for movie in movies %}
         <li>
