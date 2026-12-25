@@ -1,4 +1,5 @@
 import asyncio
+import sys
 from getpass import getpass
 
 from sqlalchemy import select
@@ -89,7 +90,12 @@ def main() -> None:
     username, password = prompt_for_credentials()
 
     try:
-        asyncio.run(save_admin(username, password))
+        asyncio.run(
+            save_admin(username, password),
+            loop_factory=(
+                asyncio.SelectorEventLoop if sys.platform == "win32" else None
+            ),
+        )
     except ValueError as exc:
         print(f"Admin creation refused: {exc}")
         raise SystemExit(1) from None

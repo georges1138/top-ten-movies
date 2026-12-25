@@ -201,3 +201,31 @@ async def test_save_admin_rolls_back_on_failure():
             assert result.scalar_one_or_none() is None
     finally:
         await engine.dispose()
+
+
+def test_admin_command_uses_selector_loop_on_windows(monkeypatch):
+    """Use a psycopg-compatible event loop on Windows."""
+    import sys
+
+    import app.create_admin as admin_command
+
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    with (
+        patch(
+            "app.create_admin.prompt_for_credentials",
+            return_value=("test_admin", "example-test-password"),
+        ),
+        patch("app.create_admin.save_admin", new_callable=AsyncMock) as save_spy,
+        patch(
+            "app.create_admin.asyncio.run",
+            wraps=admin_command.asyncio.run,
+        ) as run_spy,
+    ):
+        admin_command.main()
+
+    save_spy.assert_awaited_once_with("test_admin", "example-test-password")
+    assert (
+        run_spy.call_args.kwargs.get("loop_factory")
+        is admin_command.asyncio.SelectorEventLoop
+    )
